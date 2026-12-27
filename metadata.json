@@ -1,0 +1,6 @@
+{
+  "name": "رفيق المسلم",
+  "description": "Calm, offline-first Islamic prayer times, adhan alarms, Qibla compass, Quran reader and audio, tasbih, adhkar, and Ramadan companion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
