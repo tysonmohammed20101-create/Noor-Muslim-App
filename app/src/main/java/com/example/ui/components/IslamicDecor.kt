@@ -7,11 +7,15 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -27,6 +31,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.example.ui.theme.RamadanGold
+import kotlinx.coroutines.isActive
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -38,7 +44,7 @@ fun IslamicGeometricWatermark(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(modifier = modifier.fillMaxSize().graphicsLayer { }) {
         val step = size.minDimension * 0.42f
         val radius = step * 0.24f
         val cols = (size.width / step).toInt() + 2
@@ -110,24 +116,23 @@ fun SectionsBackgroundStarsAndCrescent(
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val isScrolling = LocalIsScrolling.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val shouldAnimate = !reduceMotion && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val shouldAnimate = !reduceMotion && !isScrolling && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
 
-    val glowPulse: Float
-    if (!shouldAnimate) {
-        glowPulse = 0.72f
-    } else {
-        val infinite = rememberInfiniteTransition(label = "bgStarsGlow")
-        val g by infinite.animateFloat(
-            initialValue = 0.65f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "bgGlow"
-        )
-        glowPulse = g
+    val elapsedSec = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) return@LaunchedEffect
+        var lastNanos = 0L
+        while (isActive) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    elapsedSec.floatValue += dt
+                }
+                lastNanos = frameNanos
+            }
+        }
     }
 
     val gapStars = remember {
@@ -145,6 +150,9 @@ fun SectionsBackgroundStarsAndCrescent(
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
+
+        val glowPulse = if (reduceMotion) 0.72f
+            else 0.825f + 0.175f * sin(elapsedSec.floatValue * (2.0 * PI).toFloat() / 7.2f)
 
         gapStars.forEachIndexed { idx, (xf, yf, rDp) ->
             val twinkle = if (idx % 2 == 0) glowPulse else (1.4f - glowPulse).coerceIn(0.45f, 1f)

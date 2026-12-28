@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -47,6 +48,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,10 +81,10 @@ import com.example.ui.components.AyahNumberMedallion
 import com.example.ui.components.EmeraldCircleIcon
 import com.example.ui.components.EmeraldGradientButton
 import com.example.ui.components.EmeraldGradientCard
+import com.example.ui.components.LocalIsScrolling
 import com.example.ui.components.MorningSunriseBackground
 import com.example.ui.components.PureWhiteIcon
 import com.example.ui.components.QuranHeaderArtwork
-import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.pressScale
 import com.example.ui.theme.AppScreenBackgroundBrush
 import com.example.ui.theme.CardGradientEnd
@@ -123,11 +126,16 @@ fun QuranScreen(
         painterResource(R.drawable.img_quran_header)
     } else null
 
+    val listState = rememberLazyListState()
+    val isScrolling by remember { derivedStateOf { listState.isScrollInProgress } }
+
     Box(
         modifier = modifier
             .fillMaxSize()
     ) {
+        CompositionLocalProvider(LocalIsScrolling provides isScrolling) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
@@ -137,8 +145,7 @@ fun QuranScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                StaggeredEntrance(index = 0) {
-                    Box(
+                Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 160.dp)
@@ -199,12 +206,10 @@ fun QuranScreen(
                         }
                     }
                 }
-            }
 
             // Two large cards: قرآن كريم (Listening) & قرآن مطبوع (604-page Madani Mushaf)
             item {
-                StaggeredEntrance(index = 1) {
-                    Row(
+                Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Max),
@@ -312,7 +317,6 @@ fun QuranScreen(
                         }
                     }
                 }
-            }
 
             // Section header for optional ayah-by-ayah text reader
             item {
@@ -335,8 +339,7 @@ fun QuranScreen(
 
         if (surahs.isEmpty() || !isVerified || isDownloading) {
             item {
-                StaggeredEntrance(index = 1) {
-                    EmeraldGradientCard(shape = RoundedCornerShape(20.dp)) {
+                EmeraldGradientCard(shape = RoundedCornerShape(20.dp)) {
                         Column(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -399,7 +402,6 @@ fun QuranScreen(
                         }
                     }
                 }
-            }
         } else {
             item {
                 Row(
@@ -615,6 +617,7 @@ fun QuranScreen(
                 }
             }
         }
+    }
     }
     }
 }

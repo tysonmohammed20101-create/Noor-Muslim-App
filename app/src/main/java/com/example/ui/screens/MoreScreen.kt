@@ -35,7 +35,6 @@ import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Card
@@ -59,12 +58,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.model.AdhanMode
 import com.example.domain.model.AppLanguage
@@ -79,7 +76,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.example.ui.components.EmeraldCircleIcon
 import com.example.ui.components.EmeraldGradientCard
-import com.example.ui.components.StaggeredEntrance
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.AppScreenBackgroundBrush
 import com.example.ui.theme.CardGradientEnd
@@ -171,19 +167,16 @@ fun MoreScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                StaggeredEntrance(index = 0) {
-                    Text(
-                        text = stringResource(R.string.more_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimaryWhite,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.more_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimaryWhite,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
             }
 
             // العبادات اليومية
             item {
-                StaggeredEntrance(index = 1) {
                 SectionCard(title = stringResource(R.string.daily_worship)) {
                 MoreRowItem(
                     icon = Icons.Outlined.TouchApp,
@@ -226,12 +219,10 @@ fun MoreScreen(
                     )
                 }
             }
-                }
             }
 
             // الصلاة والموثوقية
             item {
-                StaggeredEntrance(index = 2) {
                 SectionCard(title = stringResource(R.string.prayer_and_reliability)) {
                 MoreRowItem(
                     icon = Icons.Outlined.NotificationsActive,
@@ -257,12 +248,10 @@ fun MoreScreen(
                     onClick = { showBatteryGuide = true }
                 )
             }
-                }
             }
 
             // المظهر وشكل الأرقام
             item {
-                StaggeredEntrance(index = 3) {
                 SectionCard(title = stringResource(R.string.preferences_section)) {
                 Column(
                     modifier = Modifier
@@ -353,107 +342,6 @@ fun MoreScreen(
                     onClick = { showLanguageSheet = true }
                 )
             }
-                }
-            }
-
-            // الخصوصية وتراخيص الخطوط المضمنة
-            item {
-                StaggeredEntrance(index = 4) {
-                EmeraldGradientCard(shape = RoundedCornerShape(20.dp)) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        EmeraldCircleIcon(
-                            imageVector = Icons.Outlined.PrivacyTip,
-                            contentDescription = null,
-                            circleSize = 36.dp,
-                            iconSize = 20.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                stringResource(R.string.privacy_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimaryWhite
-                            )
-                            Text(
-                                text = stringResource(R.string.privacy_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondaryMint
-                            )
-                        }
-                    }
-                }
-                }
-            }
-
-            item {
-                StaggeredEntrance(index = 5) {
-                EmeraldGradientCard(shape = RoundedCornerShape(20.dp)) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        EmeraldCircleIcon(
-                            imageVector = Icons.Outlined.FormatSize,
-                            contentDescription = null,
-                            circleSize = 36.dp,
-                            iconSize = 20.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                stringResource(R.string.font_licenses_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimaryWhite
-                            )
-                            Text(
-                                text = stringResource(R.string.font_licenses_body),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondaryMint
-                            )
-                        }
-                    }
-                }
-                }
-            }
-
-            // حول التطبيق (مع الشعار الجديد هلال ونجمة)
-            item {
-                StaggeredEntrance(index = 6) {
-                EmeraldGradientCard(shape = RoundedCornerShape(20.dp)) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AsyncImage(
-                            model = R.drawable.ic_app_logo,
-                            contentDescription = stringResource(R.string.app_name),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(64.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                stringResource(R.string.about_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimaryWhite
-                            )
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = EmeraldBorderBase
-                            )
-                            Text(
-                                text = stringResource(R.string.translation_review_note),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondaryMint
-                            )
-                        }
-                    }
-                }
-                }
             }
         }
     }

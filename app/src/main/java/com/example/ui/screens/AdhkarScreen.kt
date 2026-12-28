@@ -2,9 +2,15 @@ package com.example.ui.screens
 
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -21,26 +28,36 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,12 +69,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -72,6 +97,7 @@ import com.example.ui.components.EmeraldCircleIcon
 import com.example.ui.components.EmeraldGradientButton
 import com.example.ui.components.EmeraldGradientCard
 import com.example.ui.theme.AppScreenBackgroundBrush
+import com.example.ui.theme.CardGradientEnd
 import com.example.ui.theme.CardGradientStart
 import com.example.ui.theme.EmeraldBorderBase
 import com.example.ui.theme.EmeraldBorderSoft
@@ -80,6 +106,8 @@ import com.example.ui.theme.QuranUthmaniFontFamily
 import com.example.ui.theme.ScreenGradientTop
 import com.example.ui.theme.TextPrimaryWhite
 import com.example.ui.theme.TextSecondaryMint
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class AdhkarSectionBlock(
@@ -88,6 +116,16 @@ private data class AdhkarSectionBlock(
     val items: List<HisnDhikr>
 )
 
+private data class SingleDhikrEntry(
+    val storageKey: String,
+    val sectionTitle: String,
+    val dhikr: HisnDhikr
+)
+
+private fun List<AdhkarSectionBlock>.flattenEntries(): List<SingleDhikrEntry> =
+    flatMap { block -> block.items.map { SingleDhikrEntry("${block.key}_${it.id}", block.title, it) } }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdhkarScreen(
     repository: HisnMuslimRepository,
@@ -102,6 +140,8 @@ fun AdhkarScreen(
 ) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val context = LocalContext.current
+    val progressStore = remember(context) { AdhkarDailyProgressStore(context) }
 
     var showChaptersIndex by remember(preset) { mutableStateOf(preset.showAllChaptersInitially) }
     var selectedChapter by remember(preset) { mutableStateOf<HisnChapter?>(null) }
@@ -115,19 +155,79 @@ fun AdhkarScreen(
     var reloadNonce by remember { mutableIntStateOf(0) }
 
     val counters = remember { mutableStateMapOf<String, Int>() }
+    var currentIndex by remember { mutableIntStateOf(0) }
+    var isFinished by remember { mutableStateOf(false) }
+    var showRemindersSheet by remember { mutableStateOf(false) }
+    var autoAdvanceJob by remember { mutableStateOf<Job?>(null) }
+
+    val sessionKey = remember(preset, selectedChapter) {
+        if (selectedChapter != null) {
+            "chapter_${selectedChapter!!.id}"
+        } else {
+            "preset_${preset.splitMode.name}_${preset.chapterIds.joinToString("-")}"
+        }
+    }
+    val flatItems = remember(sections) { sections.flattenEntries() }
+
+    fun cancelAutoAdvance() {
+        autoAdvanceJob?.cancel()
+        autoAdvanceJob = null
+    }
+
+    fun persistProgress(index: Int = currentIndex, finished: Boolean = isFinished) {
+        if (flatItems.isNotEmpty()) {
+            progressStore.save(
+                sessionKey = sessionKey,
+                index = index.coerceIn(0, flatItems.lastIndex),
+                finished = finished,
+                counts = counters.toMap()
+            )
+        }
+    }
+
+    fun restoreProgressFor(targetSessionKey: String, loadedFlat: List<SingleDhikrEntry>) {
+        counters.clear()
+        if (loadedFlat.isEmpty()) {
+            currentIndex = 0
+            isFinished = false
+            return
+        }
+        val saved = progressStore.load(targetSessionKey)
+        counters.putAll(saved.counts)
+        currentIndex = saved.index.coerceIn(0, loadedFlat.lastIndex)
+        isFinished = saved.finished
+    }
+
+    fun restartSession() {
+        cancelAutoAdvance()
+        counters.clear()
+        currentIndex = 0
+        isFinished = false
+        progressStore.clear(sessionKey)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            autoAdvanceJob?.cancel()
+            autoAdvanceJob = null
+        }
+    }
 
     BackHandler {
-        if (!preset.showAllChaptersInitially) {
-            onBack()
-        } else if (selectedChapter != null) {
+        cancelAutoAdvance()
+        if (selectedChapter != null && preset.showAllChaptersInitially) {
             selectedChapter = null
             showChaptersIndex = true
+        } else if (showChaptersIndex && !preset.showAllChaptersInitially) {
+            showChaptersIndex = false
+            selectedChapter = null
         } else {
             onBack()
         }
     }
 
-    LaunchedEffect(preset, selectedChapter, reloadNonce) {
+    LaunchedEffect(preset, selectedChapter, showChaptersIndex, reloadNonce) {
+        cancelAutoAdvance()
         isLoading = true
         errorMsg = null
         val force = reloadNonce > 0
@@ -135,8 +235,10 @@ fun AdhkarScreen(
             val ch = selectedChapter!!
             repository.getChapterItems(ch.id, AdhkarSplitMode.ALL, forceRefresh = force)
                 .onSuccess { (title, list, cached) ->
-                    sections = listOf(AdhkarSectionBlock("c_${ch.id}", title.ifBlank { ch.title }, list))
+                    val loadedSections = listOf(AdhkarSectionBlock("c_${ch.id}", title.ifBlank { ch.title }, list))
+                    sections = loadedSections
                     isOfflineCache = cached
+                    restoreProgressFor("chapter_${ch.id}", loadedSections.flattenEntries())
                 }
                 .onFailure {
                     errorMsg = it.localizedMessage ?: "error"
@@ -167,6 +269,8 @@ fun AdhkarScreen(
             if (loaded.isNotEmpty()) {
                 sections = loaded
                 isOfflineCache = anyCached
+                val presetKey = "preset_${preset.splitMode.name}_${preset.chapterIds.joinToString("-")}"
+                restoreProgressFor(presetKey, loaded.flattenEntries())
             } else {
                 errorMsg = lastErr?.localizedMessage ?: "error"
             }
@@ -212,9 +316,13 @@ fun AdhkarScreen(
             ) {
                 IconButton(
                     onClick = {
+                        cancelAutoAdvance()
                         if (preset.showAllChaptersInitially && selectedChapter != null) {
                             selectedChapter = null
                             showChaptersIndex = true
+                        } else if (showChaptersIndex && !preset.showAllChaptersInitially) {
+                            showChaptersIndex = false
+                            selectedChapter = null
                         } else {
                             onBack()
                         }
@@ -233,12 +341,27 @@ fun AdhkarScreen(
                     Text(
                         text = headerTitle,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimaryWhite
+                        color = TextPrimaryWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (!showChaptersIndex && sections.isNotEmpty()) {
+                if (!showChaptersIndex && showReminders && selectedChapter == null && !isFinished) {
                     IconButton(
-                        onClick = { counters.clear() },
+                        onClick = { showRemindersSheet = true },
+                        modifier = Modifier.testTag("adhkar_reminders_button")
+                    ) {
+                        EmeraldCircleIcon(
+                            imageVector = Icons.Outlined.NotificationsActive,
+                            contentDescription = stringResource(R.string.adhkar_reminders_title),
+                            circleSize = 38.dp,
+                            iconSize = 20.dp
+                        )
+                    }
+                }
+                if (!showChaptersIndex && flatItems.isNotEmpty() && !isFinished) {
+                    IconButton(
+                        onClick = { restartSession() },
                         modifier = Modifier.testTag("adhkar_reset_button")
                     ) {
                         EmeraldCircleIcon(
@@ -391,135 +514,491 @@ fun AdhkarScreen(
                     }
                 }
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (showReminders && selectedChapter == null) {
-                            item {
-                                AdhkarReminderCard(
-                                    morningEnabled = morningReminderEnabled,
-                                    eveningEnabled = eveningReminderEnabled,
-                                    onToggleMorning = onToggleMorningReminder,
-                                    onToggleEvening = onToggleEveningReminder
-                                )
-                            }
-                        }
+                isFinished && flatItems.isNotEmpty() -> {
+                    AdhkarCompletionScreen(
+                        onBackHome = {
+                            cancelAutoAdvance()
+                            onBack()
+                        },
+                        onRestart = { restartSession() }
+                    )
+                }
 
-                        if (!preset.showAllChaptersInitially) {
-                            item {
-                                OutlinedButton(
-                                    onClick = {
-                                        showChaptersIndex = true
-                                        selectedChapter = null
-                                        scope.launch {
-                                            if (chapters.isEmpty()) {
-                                                repository.getChapters()
-                                                    .onSuccess { (list, cached) ->
-                                                        chapters = list
-                                                        isOfflineCache = cached
-                                                    }
-                                            }
-                                        }
-                                    },
-                                    colors = emeraldOutlinedButtonColors(),
-                                    border = emeraldOutlinedButtonBorder(),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.adhkar_all_chapters),
-                                        color = TextPrimaryWhite,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
+                flatItems.isNotEmpty() -> {
+                    val safeIndex = currentIndex.coerceIn(0, flatItems.lastIndex)
+                    val entry = flatItems[safeIndex]
+                    val target = entry.dhikr.repeat.coerceAtLeast(1)
+                    val done = counters[entry.storageKey] ?: 0
+                    val isComplete = done >= target
+                    val textScrollState = rememberScrollState()
 
-                        sections.forEach { block ->
-                            if (sections.size > 1) {
-                                item(key = "hdr_${block.key}") {
-                                    Text(
-                                        text = block.title,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = EmeraldBorderBase,
-                                        modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                                    )
-                                }
-                            }
-                            items(block.items, key = { "${block.key}_${it.id}" }) { dhikr ->
-                                val itemKey = "${block.key}_${dhikr.id}"
-                                val done = counters[itemKey] ?: 0
-                                val isComplete = done >= dhikr.repeat
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(ScreenGradientTop)
-                                        .border(
-                                            width = if (isComplete) 1.8.dp else 1.dp,
-                                            color = if (isComplete) EmeraldBorderBase else EmeraldBorderSoft,
-                                            shape = RoundedCornerShape(18.dp)
-                                        )
-                                        .clickable {
-                                            if (done < dhikr.repeat) {
-                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                counters[itemKey] = done + 1
-                                            }
+                    LaunchedEffect(safeIndex, sessionKey) {
+                        textScrollState.scrollTo(0)
+                    }
+
+                    SingleDhikrReadingView(
+                        entry = entry,
+                        currentIndex = safeIndex,
+                        totalCount = flatItems.size,
+                        showSectionTitle = sections.size > 1,
+                        showAllChaptersButton = !preset.showAllChaptersInitially,
+                        doneCount = done,
+                        targetCount = target,
+                        isComplete = isComplete,
+                        useEasternDigits = useEasternDigits,
+                        textScrollState = textScrollState,
+                        onOpenAllChapters = {
+                            cancelAutoAdvance()
+                            showChaptersIndex = true
+                            selectedChapter = null
+                        },
+                        onCountTap = {
+                            if (!isComplete && autoAdvanceJob == null) {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                val nextCount = done + 1
+                                counters[entry.storageKey] = nextCount
+                                persistProgress(index = safeIndex, finished = false)
+                                if (nextCount >= target) {
+                                    autoAdvanceJob = scope.launch {
+                                        delay(500L)
+                                        autoAdvanceJob = null
+                                        if (safeIndex < flatItems.lastIndex) {
+                                            val nextIdx = safeIndex + 1
+                                            currentIndex = nextIdx
+                                            persistProgress(index = nextIdx, finished = false)
+                                        } else {
+                                            isFinished = true
+                                            persistProgress(index = safeIndex, finished = true)
                                         }
-                                        .padding(16.dp)
-                                        .testTag("dhikr_card_$itemKey"),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = dhikr.text,
-                                        style = MaterialTheme.typography.headlineSmall.copy(
-                                            fontFamily = QuranUthmaniFontFamily,
-                                            fontSize = 26.sp,
-                                            lineHeight = 46.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = TextPrimaryWhite,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    HorizontalDivider(color = EmeraldBorderSoft.copy(alpha = 0.55f))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (isComplete) {
-                                                EmeraldCircleIcon(
-                                                    imageVector = Icons.Rounded.CheckCircle,
-                                                    contentDescription = stringResource(R.string.adhkar_completed),
-                                                    circleSize = 30.dp,
-                                                    iconSize = 18.dp
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = stringResource(R.string.adhkar_completed),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = TextPrimaryWhite
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = stringResource(R.string.adhkar_repeat_label),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = TextSecondaryMint
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = "${PrayerTimeEngine.formatNumber(done, useEasternDigits)} / ${PrayerTimeEngine.formatNumber(dhikr.repeat, useEasternDigits)}",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = TextPrimaryWhite
-                                        )
                                     }
                                 }
                             }
+                        },
+                        onPrevious = {
+                            if (safeIndex > 0) {
+                                cancelAutoAdvance()
+                                val prevIdx = safeIndex - 1
+                                currentIndex = prevIdx
+                                persistProgress(index = prevIdx, finished = false)
+                            }
+                        },
+                        onNext = {
+                            cancelAutoAdvance()
+                            if (safeIndex < flatItems.lastIndex) {
+                                val nextIdx = safeIndex + 1
+                                currentIndex = nextIdx
+                                persistProgress(index = nextIdx, finished = false)
+                            } else {
+                                isFinished = true
+                                persistProgress(index = safeIndex, finished = true)
+                            }
                         }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showRemindersSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showRemindersSheet = false },
+            containerColor = CardGradientEnd,
+            contentColor = TextPrimaryWhite,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                AdhkarReminderCard(
+                    morningEnabled = morningReminderEnabled,
+                    eveningEnabled = eveningReminderEnabled,
+                    onToggleMorning = onToggleMorningReminder,
+                    onToggleEvening = onToggleEveningReminder
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SingleDhikrReadingView(
+    entry: SingleDhikrEntry,
+    currentIndex: Int,
+    totalCount: Int,
+    showSectionTitle: Boolean,
+    showAllChaptersButton: Boolean,
+    doneCount: Int,
+    targetCount: Int,
+    isComplete: Boolean,
+    useEasternDigits: Boolean,
+    textScrollState: androidx.compose.foundation.ScrollState,
+    onOpenAllChapters: () -> Unit,
+    onCountTap: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    val positionText = stringResource(
+        R.string.adhkar_position_label,
+        PrayerTimeEngine.formatNumber(currentIndex + 1, useEasternDigits),
+        PrayerTimeEngine.formatNumber(totalCount, useEasternDigits)
+    )
+    val overallProgress by animateFloatAsState(
+        targetValue = (currentIndex + 1).toFloat() / totalCount.coerceAtLeast(1).toFloat(),
+        animationSpec = tween(durationMillis = 220),
+        label = "adhkar_overall_progress"
+    )
+    val ringProgress by animateFloatAsState(
+        targetValue = (doneCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 180),
+        label = "adhkar_counter_ring"
+    )
+    val cardBorderColor by animateColorAsState(
+        targetValue = if (isComplete) EmeraldBorderBase else EmeraldBorderSoft,
+        animationSpec = tween(durationMillis = 200),
+        label = "adhkar_card_border"
+    )
+    val counterInteraction = remember { MutableInteractionSource() }
+    val isCounterPressed by counterInteraction.collectIsPressedAsState()
+    val counterScale by animateFloatAsState(
+        targetValue = if (isCounterPressed) 0.94f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "adhkar_counter_scale"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Position indicator + optional all-chapters shortcut
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(CardGradientStart.copy(alpha = 0.6f))
+                        .border(1.dp, EmeraldBorderSoft, RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .testTag("adhkar_position_label")
+                ) {
+                    Text(
+                        text = positionText,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimaryWhite
+                    )
+                }
+
+                if (showAllChaptersButton) {
+                    TextButton(
+                        onClick = onOpenAllChapters,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("adhkar_all_chapters_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MenuBook,
+                            contentDescription = null,
+                            tint = EmeraldBorderBase,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.adhkar_all_chapters),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimaryWhite
+                        )
+                    }
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { overallProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = EmeraldBorderBase,
+                trackColor = EmeraldBorderSoft.copy(alpha = 0.35f)
+            )
+
+            if (showSectionTitle && entry.sectionTitle.isNotBlank()) {
+                Text(
+                    text = entry.sectionTitle,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = EmeraldBorderBase,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+        }
+
+        // Scrollable single dhikr card
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(ScreenGradientTop)
+                .border(
+                    width = if (isComplete) 2.dp else 1.2.dp,
+                    color = cardBorderColor,
+                    shape = RoundedCornerShape(22.dp)
+                )
+                .testTag("dhikr_card_${entry.storageKey}")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(textScrollState)
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = entry.dhikr.text,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = QuranUthmaniFontFamily,
+                        fontSize = 26.sp,
+                        lineHeight = 46.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = TextPrimaryWhite,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // Large circular haptic counter button
+        val counterText = "${PrayerTimeEngine.formatNumber(doneCount, useEasternDigits)} / ${PrayerTimeEngine.formatNumber(targetCount, useEasternDigits)}"
+        val counterLabel = if (isComplete) stringResource(R.string.adhkar_completed) else stringResource(R.string.adhkar_tap_to_count)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(126.dp)
+                    .scale(counterScale)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            if (isComplete) {
+                                listOf(EmeraldSelected, CardGradientStart)
+                            } else {
+                                listOf(CardGradientStart, CardGradientEnd)
+                            }
+                        )
+                    )
+                    .clickable(
+                        interactionSource = counterInteraction,
+                        indication = ripple(bounded = true, color = EmeraldBorderBase),
+                        enabled = !isComplete,
+                        role = Role.Button,
+                        onClick = onCountTap
+                    )
+                    .semantics {
+                        contentDescription = "$counterLabel $counterText"
+                    }
+                    .testTag("adhkar_counter_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
+                    val stroke = 6.dp.toPx()
+                    drawArc(
+                        color = EmeraldBorderSoft.copy(alpha = 0.4f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                    if (ringProgress > 0f) {
+                        drawArc(
+                            color = EmeraldBorderBase,
+                            startAngle = -90f,
+                            sweepAngle = 360f * ringProgress,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (isComplete) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = EmeraldBorderBase,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Text(
+                            text = counterText,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimaryWhite
+                        )
+                    } else {
+                        Text(
+                            text = PrayerTimeEngine.formatNumber(doneCount, useEasternDigits),
+                            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimaryWhite
+                        )
+                        Text(
+                            text = "/ ${PrayerTimeEngine.formatNumber(targetCount, useEasternDigits)}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextSecondaryMint
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = counterLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isComplete) EmeraldBorderBase else TextSecondaryMint,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Previous / Next navigation row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onPrevious,
+                enabled = currentIndex > 0,
+                colors = emeraldOutlinedButtonColors(),
+                border = emeraldOutlinedButtonBorder(),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp)
+                    .testTag("adhkar_prev_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.adhkar_previous),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            EmeraldGradientButton(
+                onClick = onNext,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp)
+                    .testTag("adhkar_next_button")
+            ) {
+                Text(
+                    text = stringResource(R.string.adhkar_next),
+                    color = TextPrimaryWhite,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = TextPrimaryWhite,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdhkarCompletionScreen(
+    onBackHome: () -> Unit,
+    onRestart: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+            .testTag("adhkar_finish_screen"),
+        contentAlignment = Alignment.Center
+    ) {
+        EmeraldGradientCard(shape = RoundedCornerShape(24.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                EmeraldCircleIcon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    circleSize = 72.dp,
+                    iconSize = 40.dp
+                )
+                Text(
+                    text = stringResource(R.string.adhkar_finish_message),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = QuranUthmaniFontFamily,
+                        lineHeight = 40.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = TextPrimaryWhite,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag("adhkar_finish_message")
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EmeraldGradientButton(
+                        onClick = onBackHome,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("adhkar_back_home_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.adhkar_back_home),
+                            color = TextPrimaryWhite,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRestart,
+                        colors = emeraldOutlinedButtonColors(),
+                        border = emeraldOutlinedButtonBorder(),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("adhkar_restart_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.adhkar_restart),
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium
+                        )
                     }
                 }
             }

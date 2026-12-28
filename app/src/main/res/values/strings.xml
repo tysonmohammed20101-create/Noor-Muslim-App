@@ -277,6 +277,13 @@
     <string name="adhkar_completed">اكتمل الذكر</string>
     <string name="adhkar_reset_counts">إعادة العد</string>
     <string name="adhkar_download_failed">تعذّر تحميل الأذكار. اتصل بالإنترنت وأعد المحاولة.</string>
+    <string name="adhkar_position_label">%1$s من %2$s</string>
+    <string name="adhkar_previous">السابق</string>
+    <string name="adhkar_next">التالي</string>
+    <string name="adhkar_tap_to_count">اضغط للعد</string>
+    <string name="adhkar_finish_message">تقبّل الله منك، وبارك في لسانك ووقتك</string>
+    <string name="adhkar_back_home">العودة للرئيسية</string>
+    <string name="adhkar_restart">إعادة</string>
 
     <!-- الأحاديث (موسوعة الأحاديث النبوية) -->
     <string name="hadith_title">الأحاديث النبوية</string>

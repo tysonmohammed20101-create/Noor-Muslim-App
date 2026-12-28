@@ -1,15 +1,14 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -19,7 +18,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.example.ui.theme.RamadanGold
+import kotlinx.coroutines.isActive
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -27,123 +32,167 @@ import kotlin.math.sin
 /**
  * Pure Compose Canvas illustration for the enlarged Quran header card (~160dp):
  * an open Mushaf resting on a wooden stand (Rehal / رَحْل) with warm rays of light
- * and calm Islamic geometric ornaments on the physical left side, keeping the RTL
- * Arabic title and "Continue reading" button on the right crisp and unobstructed.
+ * and calm Islamic geometric ornaments on the physical left side.
+ * Cached via [drawWithCache], isolated via [graphicsLayer], and pauses animation while scrolling.
  */
 @Composable
 fun QuranHeaderArtwork(
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val isScrolling = LocalIsScrolling.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val shouldAnimate = !reduceMotion && !isScrolling && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
 
-    val glowPulse: Float
-    if (reduceMotion) {
-        glowPulse = 0.72f
-    } else {
-        val infinite = rememberInfiniteTransition(label = "quranHeaderGlow")
-        val p by infinite.animateFloat(
-            initialValue = 0.50f,
-            targetValue = 0.92f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "rayPulse"
-        )
-        glowPulse = p
-    }
-
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-
-        // Deep emerald gradient canvas
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF0E3C34),
-                    Color(0xFF1A604D),
-                    Color(0xFF12463B)
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            )
-        )
-
-        // Subtle Islamic 8-point star ornament in top-right background
-        drawIslamicStarMedallion(
-            center = Offset(w * 0.88f, h * 0.24f),
-            radius = min(w, h) * 0.34f,
-            color = RamadanGold.copy(alpha = 0.08f)
-        )
-        drawIslamicStarMedallion(
-            center = Offset(w * 0.52f, h * 0.95f),
-            radius = min(w, h) * 0.26f,
-            color = RamadanGold.copy(alpha = 0.06f)
-        )
-
-        // Focal point on the physical LEFT side so RTL Arabic title stays crystal-clear
-        val cx = w * 0.23f
-        val cy = h * 0.56f
-        val unit = min(w, h) * 0.0085f
-
-        // Warm radial halo behind the Mushaf
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0.0f to Color(0xFFFFEBA8).copy(alpha = 0.38f + 0.12f * glowPulse),
-                    0.42f to RamadanGold.copy(alpha = 0.18f + 0.08f * glowPulse),
-                    1.0f to Color.Transparent
-                ),
-                center = Offset(cx, cy - 10f * unit),
-                radius = 90f * unit
-            ),
-            radius = 90f * unit,
-            center = Offset(cx, cy - 10f * unit)
-        )
-
-        // Soft diffused light rays radiating from behind the open Mushaf
-        drawMushafLightRays(
-            center = Offset(cx, cy - 6f * unit),
-            innerRadius = 18f * unit,
-            outerRadius = 105f * unit,
-            alphaScale = 0.09f + 0.06f * glowPulse
-        )
-
-        // Subtle arched mihrab outline framing the Mushaf
-        val archW = 54f * unit
-        val archPath = Path().apply {
-            moveTo(cx - archW, h)
-            lineTo(cx - archW, cy - 6f * unit)
-            quadraticTo(cx - archW, cy - 42f * unit, cx, cy - 52f * unit)
-            quadraticTo(cx + archW, cy - 42f * unit, cx + archW, cy - 6f * unit)
-            lineTo(cx + archW, h)
+    val elapsedSec = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) return@LaunchedEffect
+        var lastNanos = 0L
+        while (isActive) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    elapsedSec.floatValue += dt
+                }
+                lastNanos = frameNanos
+            }
         }
-        drawPath(
-            path = archPath,
-            color = RamadanGold.copy(alpha = 0.24f),
-            style = Stroke(width = 1.6f)
-        )
-
-        // Wooden Rehal (X-shaped stand) resting at the bottom
-        drawWoodenRehal(cx = cx, cy = cy, u = unit)
-
-        // Open Mushaf pages resting harmoniously on the Rehal
-        drawOpenMushaf(cx = cx, cy = cy, u = unit)
-
-        // Protective translucent dark-emerald scrim on the RIGHT side behind the 34sp bold white title
-        drawRect(
-            brush = Brush.horizontalGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.Transparent,
-                    0.38f to Color(0xFF0A2B25).copy(alpha = 0.34f),
-                    0.68f to Color(0xFF0A2B25).copy(alpha = 0.66f),
-                    1.0f to Color(0xFF0A2B25).copy(alpha = 0.78f)
-                )
-            )
-        )
     }
+
+    Spacer(
+        modifier = modifier
+            .graphicsLayer { }
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) {
+                    return@drawWithCache onDrawBehind { }
+                }
+
+                val bgBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF0E3C34),
+                        Color(0xFF1A604D),
+                        Color(0xFF12463B)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+
+                val cx = w * 0.23f
+                val cy = h * 0.56f
+                val unit = min(w, h) * 0.0085f
+                val haloCenter = Offset(cx, cy - 10f * unit)
+                val haloRadius = 90f * unit
+                val haloBrush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFFFFEBA8).copy(alpha = 0.50f),
+                        0.42f to RamadanGold.copy(alpha = 0.25f),
+                        1.0f to Color.Transparent
+                    ),
+                    center = haloCenter,
+                    radius = haloRadius
+                )
+
+                val rayCenter = Offset(cx, cy - 6f * unit)
+                val innerR = 18f * unit
+                val outerR = 105f * unit
+                val angles = listOf(-145f, -120f, -95f, -72f, -50f, -26f)
+                val halfSpread = Math.toRadians(5.8)
+                val rayPaths = angles.mapIndexed { idx, deg ->
+                    val a = Math.toRadians(deg.toDouble())
+                    val p = Path().apply {
+                        moveTo(
+                            rayCenter.x + (innerR * cos(a - halfSpread * 0.4)).toFloat(),
+                            rayCenter.y + (innerR * sin(a - halfSpread * 0.4)).toFloat()
+                        )
+                        lineTo(
+                            rayCenter.x + (outerR * cos(a - halfSpread)).toFloat(),
+                            rayCenter.y + (outerR * sin(a - halfSpread)).toFloat()
+                        )
+                        lineTo(
+                            rayCenter.x + (outerR * cos(a + halfSpread)).toFloat(),
+                            rayCenter.y + (outerR * sin(a + halfSpread)).toFloat()
+                        )
+                        lineTo(
+                            rayCenter.x + (innerR * cos(a + halfSpread * 0.4)).toFloat(),
+                            rayCenter.y + (innerR * sin(a + halfSpread * 0.4)).toFloat()
+                        )
+                        close()
+                    }
+                    p to (if (idx % 2 == 0) 1.0f else 0.58f)
+                }
+                val rayBrush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFFF0BD),
+                        RamadanGold.copy(alpha = 0.3f),
+                        Color.Transparent
+                    ),
+                    center = rayCenter,
+                    radius = outerR
+                )
+
+                val archW = 54f * unit
+                val archPath = Path().apply {
+                    moveTo(cx - archW, h)
+                    lineTo(cx - archW, cy - 6f * unit)
+                    quadraticTo(cx - archW, cy - 42f * unit, cx, cy - 52f * unit)
+                    quadraticTo(cx + archW, cy - 42f * unit, cx + archW, cy - 6f * unit)
+                    lineTo(cx + archW, h)
+                }
+
+                val scrimBrush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.38f to Color(0xFF0A2B25).copy(alpha = 0.34f),
+                        0.68f to Color(0xFF0A2B25).copy(alpha = 0.66f),
+                        1.0f to Color(0xFF0A2B25).copy(alpha = 0.78f)
+                    )
+                )
+
+                val twoPi = (2.0 * PI).toFloat()
+
+                onDrawBehind {
+                    val glowPulse = if (reduceMotion) 0.72f
+                        else 0.71f + 0.21f * sin(elapsedSec.floatValue * twoPi / 8.4f)
+
+                    drawRect(brush = bgBrush)
+
+                    drawIslamicStarMedallion(
+                        center = Offset(w * 0.88f, h * 0.24f),
+                        radius = min(w, h) * 0.34f,
+                        color = RamadanGold.copy(alpha = 0.08f)
+                    )
+                    drawIslamicStarMedallion(
+                        center = Offset(w * 0.52f, h * 0.95f),
+                        radius = min(w, h) * 0.26f,
+                        color = RamadanGold.copy(alpha = 0.06f)
+                    )
+
+                    drawCircle(
+                        brush = haloBrush,
+                        radius = haloRadius,
+                        center = haloCenter,
+                        alpha = 0.72f + 0.28f * glowPulse
+                    )
+
+                    val rayAlphaScale = 0.09f + 0.06f * glowPulse
+                    for ((path, weight) in rayPaths) {
+                        drawPath(path = path, brush = rayBrush, alpha = rayAlphaScale * weight)
+                    }
+
+                    drawPath(
+                        path = archPath,
+                        color = RamadanGold.copy(alpha = 0.24f),
+                        style = Stroke(width = 1.6f)
+                    )
+
+                    drawWoodenRehal(cx = cx, cy = cy, u = unit)
+                    drawOpenMushaf(cx = cx, cy = cy, u = unit)
+                    drawRect(brush = scrimBrush)
+                }
+            }
+    )
 }
 
 private fun DrawScope.drawMushafLightRays(

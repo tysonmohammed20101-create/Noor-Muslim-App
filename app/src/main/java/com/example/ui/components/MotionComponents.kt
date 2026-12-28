@@ -1,32 +1,31 @@
 package com.example.ui.components
 
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
 
 /**
  * Provides whether the user enabled "Reduce motion" / disabled animations at the OS level
  * (ANIMATOR_DURATION_SCALE == 0). All custom transitions honor this flag.
  */
 val LocalReduceMotion = compositionLocalOf { false }
+
+/**
+ * Tracks whether the enclosing scrollable container is actively scrolling or flinging,
+ * allowing decorative canvas backgrounds to pause animations during scroll for maximum smoothness.
+ */
+val LocalIsScrolling = compositionLocalOf { false }
 
 @Composable
 fun rememberReduceMotion(): Boolean {
@@ -43,8 +42,8 @@ fun rememberReduceMotion(): Boolean {
 }
 
 /**
- * Gently fades and slides items upward in sequence (200–360ms).
- * Renders immediately without animation when [LocalReduceMotion] is true.
+ * Renders content immediately with no fade/slide/stagger entrance animation so scrolling
+ * stays instant and uninterrupted.
  */
 @Composable
 fun StaggeredEntrance(
@@ -52,33 +51,7 @@ fun StaggeredEntrance(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    var visible by remember { mutableStateOf(reduceMotion) }
-
-    LaunchedEffect(Unit) {
-        if (!reduceMotion && !visible) {
-            val staggerMs = (index.coerceIn(0, 6) * 40L)
-            if (staggerMs > 0L) delay(staggerMs)
-            visible = true
-        }
-    }
-
-    if (reduceMotion) {
-        content()
-    } else {
-        AnimatedVisibility(
-            visible = visible,
-            modifier = modifier,
-            enter = fadeIn(
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-            ) + slideInVertically(
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                initialOffsetY = { (it * 0.14f).toInt() }
-            )
-        ) {
-            content()
-        }
-    }
+    content()
 }
 
 /**

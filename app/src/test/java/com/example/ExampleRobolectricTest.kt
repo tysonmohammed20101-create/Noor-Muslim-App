@@ -98,4 +98,28 @@ class ExampleRobolectricTest {
     assertEquals(setOf(1, 2), mujawwad.first().surahList)
     assertEquals(setOf(1, 2, 3), murattal.last().surahList)
   }
+
+  @Test
+  fun `adhkar daily progress persists same day and resets next day`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val store = com.example.ui.screens.AdhkarDailyProgressStore(context)
+    val day1 = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.MAY, 10, 8, 0, 0) }.timeInMillis
+    val day1Later = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.MAY, 10, 21, 0, 0) }.timeInMillis
+    val day2 = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.MAY, 11, 6, 0, 0) }.timeInMillis
+
+    store.save("preset_morning", index = 3, finished = false, counts = mapOf("p_27_1" to 2, "p_27_2" to 1), nowMillis = day1)
+    val loadedSameDay = store.load("preset_morning", nowMillis = day1Later)
+    assertEquals(3, loadedSameDay.index)
+    assertEquals(false, loadedSameDay.finished)
+    assertEquals(mapOf("p_27_1" to 2, "p_27_2" to 1), loadedSameDay.counts)
+
+    val loadedNextDay = store.load("preset_morning", nowMillis = day2)
+    assertEquals(0, loadedNextDay.index)
+    assertEquals(false, loadedNextDay.finished)
+    assertTrue(loadedNextDay.counts.isEmpty())
+
+    assertEquals("تقبّل الله منك، وبارك في لسانك ووقتك", context.getString(R.string.adhkar_finish_message))
+    assertEquals("العودة للرئيسية", context.getString(R.string.adhkar_back_home))
+    assertEquals("إعادة", context.getString(R.string.adhkar_restart))
+  }
 }

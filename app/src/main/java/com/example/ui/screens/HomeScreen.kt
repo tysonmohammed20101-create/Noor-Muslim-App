@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,7 +93,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,11 +127,11 @@ import com.example.ui.components.EmeraldCircleIcon
 import com.example.ui.components.EmeraldGradientButton
 import com.example.ui.components.EmeraldGradientCard
 import com.example.ui.components.IslamicGeometricWatermark
+import com.example.ui.components.LocalIsScrolling
 import com.example.ui.components.LocalReduceMotion
 import com.example.ui.components.MorningSunriseBackground
 import com.example.ui.components.PureWhiteIcon
 import com.example.ui.components.SectionsBackgroundStarsAndCrescent
-import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.pressScale
 import com.example.ui.state.MainUiState
 import com.example.ui.theme.AppScreenBackgroundBrush
@@ -268,22 +271,26 @@ fun HomeScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    val isScrolling by remember { derivedStateOf { listState.isScrollInProgress } }
+
     Box(
         modifier = modifier
             .fillMaxSize()
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp)
-                .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Optional status toast card
-            state.statusBanner?.let { banner ->
-                item {
-                    StaggeredEntrance(index = 0) {
+        CompositionLocalProvider(LocalIsScrolling provides isScrolling) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.TopCenter),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Optional status toast card
+                state.statusBanner?.let { banner ->
+                    item {
                         EmeraldGradientCard(shape = RoundedCornerShape(14.dp)) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -307,34 +314,28 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
 
-            // Hero Header Card
-            item {
-                StaggeredEntrance(index = 0) {
+                // Hero Header Card
+                item {
                     HeroPrayerCard(
                         state = state,
                         onLocationClick = { showLocationSheet = true },
                         onEnableGpsClick = requestLocationFlow
                     )
                 }
-            }
 
-            // Notification Permission Denied Card (Android 13+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
-                item {
-                    StaggeredEntrance(index = 1) {
+                // Notification Permission Denied Card (Android 13+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                    item {
                         NotificationPermissionCard(
                             onOpenSettings = openNotificationSettings
                         )
                     }
                 }
-            }
 
-            // Ramadan Mode Banner (Imsak & Iftar)
-            if (state.calcConfig.ramadanMode && state.schedule != null) {
-                item {
-                    StaggeredEntrance(index = 1) {
+                // Ramadan Mode Banner (Imsak & Iftar)
+                if (state.calcConfig.ramadanMode && state.schedule != null) {
+                    item {
                         RamadanStripCard(
                             imsakMillis = state.schedule.imsakMillis,
                             maghribMillis = state.schedule.prayers
@@ -346,12 +347,10 @@ fun HomeScreen(
                         )
                     }
                 }
-            }
 
-            // If no location set yet, show calm onboarding rationale card
-            if (state.location == null) {
-                item {
-                    StaggeredEntrance(index = 1) {
+                // If no location set yet, show calm onboarding rationale card
+                if (state.location == null) {
+                    item {
                         LocationOnboardingCard(
                             isFetching = state.isFetchingLocation,
                             errorMessage = state.locationError,
@@ -359,58 +358,56 @@ fun HomeScreen(
                             onManualCity = { showLocationSheet = true }
                         )
                     }
-                }
-            } else {
-                // Today's Prayers section header + Monthly Timetable trigger
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.today_prayers),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimaryWhite
-                        )
-                        val monthlyInteraction = remember { MutableInteractionSource() }
-                        TextButton(
-                            onClick = {
-                                val cal = Calendar.getInstance()
-                                onLoadMonthly(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
-                                showMonthlySheet = true
-                            },
-                            interactionSource = monthlyInteraction,
+                } else {
+                    // Today's Prayers section header + Monthly Timetable trigger
+                    item {
+                        Row(
                             modifier = Modifier
-                                .pressScale(monthlyInteraction)
-                                .testTag("open_monthly_timetable_button")
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            EmeraldCircleIcon(
-                                imageVector = Icons.Outlined.CalendarMonth,
-                                contentDescription = null,
-                                circleSize = 32.dp,
-                                iconSize = 18.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(R.string.monthly_timetable),
-                                style = MaterialTheme.typography.labelLarge,
+                                text = stringResource(R.string.today_prayers),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimaryWhite
                             )
+                            val monthlyInteraction = remember { MutableInteractionSource() }
+                            TextButton(
+                                onClick = {
+                                    val cal = Calendar.getInstance()
+                                    onLoadMonthly(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+                                    showMonthlySheet = true
+                                },
+                                interactionSource = monthlyInteraction,
+                                modifier = Modifier
+                                    .pressScale(monthlyInteraction)
+                                    .testTag("open_monthly_timetable_button")
+                            ) {
+                                EmeraldCircleIcon(
+                                    imageVector = Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                    circleSize = 32.dp,
+                                    iconSize = 18.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.monthly_timetable),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextPrimaryWhite
+                                )
+                            }
                         }
                     }
-                }
 
-                val schedule = state.schedule
-                if (schedule != null) {
-                    itemsIndexed(schedule.prayers, key = { _, it -> it.type.name }) { idx, moment ->
-                        val isNext = !schedule.isNextPrayerTomorrow &&
-                            schedule.nextPrayer?.type == moment.type
-                        val mode = state.adhanSettings.modes[moment.type]
-                            ?: if (moment.type.supportsAdhan) AdhanMode.FULL_ADHAN else AdhanMode.OFF
-                        StaggeredEntrance(index = idx + 1) {
+                    val schedule = state.schedule
+                    if (schedule != null) {
+                        itemsIndexed(schedule.prayers, key = { _, it -> it.type.name }) { _, moment ->
+                            val isNext = !schedule.isNextPrayerTomorrow &&
+                                schedule.nextPrayer?.type == moment.type
+                            val mode = state.adhanSettings.modes[moment.type]
+                                ?: if (moment.type.supportsAdhan) AdhanMode.FULL_ADHAN else AdhanMode.OFF
                             PrayerTimeRow(
                                 moment = moment,
                                 timeZoneId = schedule.timeZoneId,
@@ -423,19 +420,17 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
 
-            // 12-item Sections Grid below prayer times
-            item {
-                Text(
-                    text = stringResource(R.string.home_sections_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimaryWhite,
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)
-                )
-            }
-            item {
-                StaggeredEntrance(index = 2) {
+                // 12-item Sections Grid below prayer times
+                item {
+                    Text(
+                        text = stringResource(R.string.home_sections_title),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimaryWhite,
+                        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)
+                    )
+                }
+                item {
                     HomeSectionsGrid(onOpenSection = onOpenSection)
                 }
             }
@@ -488,13 +483,14 @@ private fun HeroPrayerCard(
     onEnableGpsClick: () -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val isScrolling = LocalIsScrolling.current
 
     val schedule = state.schedule
     val next = schedule?.nextPrayer
     val remaining = next?.let { (it.epochMillis - state.nowMillis).coerceAtLeast(0L) } ?: 0L
     val countdownText = PrayerTimeEngine.formatCountdown(remaining, state.calcConfig.useEasternDigits)
 
-    val borderPulseAlpha = if (reduceMotion) {
+    val borderPulseAlpha = if (reduceMotion || isScrolling) {
         0.48f
     } else {
         val infinite = rememberInfiniteTransition(label = "heroPulse")

@@ -88,7 +88,6 @@ import com.example.ui.components.EmeraldCircleIcon
 import com.example.ui.components.EmeraldGradientCard
 import com.example.ui.components.LocalReduceMotion
 import com.example.ui.components.PureWhiteIcon
-import com.example.ui.components.StaggeredEntrance
 import com.example.ui.theme.AppScreenBackgroundBrush
 import com.example.ui.theme.CardGradientEnd
 import com.example.ui.theme.CardGradientStart
@@ -247,8 +246,7 @@ fun QiblaScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             item {
-                StaggeredEntrance(index = 0) {
-                    Box(
+                Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
@@ -304,14 +302,12 @@ fun QiblaScreen(
                                 }
                             }
                         }
-                    }
                 }
             }
 
             if (location == null) {
                 item {
-                    StaggeredEntrance(index = 1) {
-                        EmeraldGradientCard(shape = RoundedCornerShape(18.dp)) {
+                    EmeraldGradientCard(shape = RoundedCornerShape(18.dp)) {
                             Row(
                                 modifier = Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -328,15 +324,13 @@ fun QiblaScreen(
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = TextPrimaryWhite
                                 )
-                            }
                         }
                     }
                 }
             } else {
                 if (!hasCompassSensor) {
                     item {
-                        StaggeredEntrance(index = 1) {
-                            EmeraldGradientCard(shape = RoundedCornerShape(16.dp)) {
+                        EmeraldGradientCard(shape = RoundedCornerShape(16.dp)) {
                                 Row(
                                     modifier = Modifier.padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -353,14 +347,12 @@ fun QiblaScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextPrimaryWhite
                                     )
-                                }
                             }
                         }
                     }
                 } else if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
                     item {
-                        StaggeredEntrance(index = 1) {
-                            Surface(
+                        Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.20f),
                                 modifier = Modifier
@@ -386,12 +378,10 @@ fun QiblaScreen(
                                 }
                             }
                         }
-                    }
                 }
 
                 item {
-                    StaggeredEntrance(index = 2) {
-                        val ringColor = if (isAligned) EmeraldAligned else TextPrimaryWhite
+                    val ringColor = if (isAligned) EmeraldAligned else TextPrimaryWhite
                         val northLabel = stringResource(R.string.compass_n)
                         val eastLabel = stringResource(R.string.compass_e)
                         val southLabel = stringResource(R.string.compass_s)
@@ -628,12 +618,10 @@ fun QiblaScreen(
                                 }
                             }
                         }
-                    }
                 }
 
                 item {
-                    StaggeredEntrance(index = 3) {
-                        val bearingText = PrayerTimeEngine.formatNumber(qiblaBearing.roundToInt(), useEasternDigits)
+                    val bearingText = PrayerTimeEngine.formatNumber(qiblaBearing.roundToInt(), useEasternDigits)
                         val deltaText = PrayerTimeEngine.formatNumber(abs(deltaDeg).roundToInt(), useEasternDigits)
                         val statusText = when {
                             !hasCompassSensor -> stringResource(R.string.qibla_bearing_deg, bearingText)
@@ -646,13 +634,11 @@ fun QiblaScreen(
                             style = MaterialTheme.typography.headlineMedium,
                             color = if (isAligned) EmeraldAligned else TextPrimaryWhite,
                             textAlign = TextAlign.Center
-                        )
-                    }
+                    )
                 }
 
                 item {
-                    StaggeredEntrance(index = 4) {
-                        val bearingText = PrayerTimeEngine.formatNumber(qiblaBearing.roundToInt(), useEasternDigits)
+                    val bearingText = PrayerTimeEngine.formatNumber(qiblaBearing.roundToInt(), useEasternDigits)
                         val distanceText = PrayerTimeEngine.formatNumber(distanceKm.roundToInt(), useEasternDigits)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -706,19 +692,16 @@ fun QiblaScreen(
                                 }
                             }
                         }
-                    }
                 }
 
                 item {
-                    StaggeredEntrance(index = 5) {
-                        Text(
-                            text = stringResource(R.string.qibla_true_north_note),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondaryMint,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.qibla_true_north_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondaryMint,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
                 }
             }
         }
