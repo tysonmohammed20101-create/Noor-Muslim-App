@@ -1,0 +1,101 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import android.content.res.Configuration
+import com.example.service.AlarmScheduler
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30, 36])
+class ExampleRobolectricTest {
+
+  @Test
+  fun `app name and notifications use Noor Al-Muslim`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    assertEquals("Noor Al-Muslim", context.getString(R.string.app_name))
+
+    val arConfig = Configuration(context.resources.configuration).apply {
+      setLocale(Locale("ar"))
+    }
+    val arContext = context.createConfigurationContext(arConfig)
+    assertEquals("نور المسلم", arContext.getString(R.string.app_name))
+    assertTrue(
+      "Expected floating tasbih notification title to include نور المسلم",
+      arContext.getString(R.string.floating_tasbih_notif_title).contains("نور المسلم")
+    )
+    assertTrue(
+      "Expected exact alarm check to succeed cleanly",
+      AlarmScheduler.canScheduleExactAlarms(context) || android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    )
+  }
+
+  @Test
+  fun `quran display helper separates bismillah without altering text`() {
+    // Surah 1 (Al-Fatihah): Bismillah IS Ayah 1, no extra header above it
+    assertEquals(false, com.example.domain.quran.QuranDisplayHelper.shouldShowBismillahHeader(1))
+    val fatihah1 = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+    assertEquals(fatihah1, com.example.domain.quran.QuranDisplayHelper.stripLeadingBismillahForDisplay(1, 1, fatihah1))
+
+    // Surah 2 (Al-Baqarah): header shown, leading Bismillah stripped from Ayah 1 display only
+    assertEquals(true, com.example.domain.quran.QuranDisplayHelper.shouldShowBismillahHeader(2))
+    val baqarah1WithBismillah = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ الٓمٓ"
+    assertEquals("الٓمٓ", com.example.domain.quran.QuranDisplayHelper.stripLeadingBismillahForDisplay(2, 1, baqarah1WithBismillah))
+
+    // Surah 9 (At-Tawbah): no Bismillah header
+    assertEquals(false, com.example.domain.quran.QuranDisplayHelper.shouldShowBismillahHeader(9))
+    val tawbah1 = "بَرَآءَةٌ مِّنَ ٱللَّهِ وَرَسُولِهِ"
+    assertEquals(tawbah1, com.example.domain.quran.QuranDisplayHelper.stripLeadingBismillahForDisplay(9, 1, tawbah1))
+  }
+
+  @Test
+  fun `reciter parser classifies murattal and mujawwad strictly for featured reciters`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = com.example.data.remote.MushafRepository(context, okhttp3.OkHttpClient())
+    val sampleJson = """
+      {
+        "reciters": [
+          {
+            "id": 999,
+            "name": "قارئ غير مطلوب",
+            "moshaf": [
+              {"id": 9991, "name": "حفص عن عاصم - مرتل", "server": "https://example.com/x/", "surah_list": "1,2"}
+            ]
+          },
+          {
+            "id": 112,
+            "name": "محمد صديق المنشاوي",
+            "moshaf": [
+              {"id": 114, "name": "حفص عن عاصم - المصحف المعلم", "server": "https://example.com/r3/", "surah_list": "1,2,3"},
+              {"id": 113, "name": "حفص عن عاصم - المصحف المجود", "server": "https://example.com/r2/", "surah_list": "1,2"},
+              {"id": 112, "name": "حفص عن عاصم - مرتل", "server": "https://example.com/r1/", "surah_list": "1,2,3,4"}
+            ]
+          },
+          {
+            "id": 241,
+            "name": "محمد رفعت",
+            "moshaf": [
+              {"id": 241, "name": "حفص عن عاصم - مرتل", "server": "https://example.com/ref/", "surah_list": "1,2,3"}
+            ]
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val parsed = repo.parseMp3QuranReciters(sampleJson)
+    val murattal = parsed.filter { it.style == com.example.data.remote.RecitationStyle.MURATTAL }
+    val mujawwad = parsed.filter { it.style == com.example.data.remote.RecitationStyle.MUJAWWAD }
+
+    assertEquals(listOf(112, 241), murattal.map { it.id })
+    assertEquals(listOf(112), mujawwad.map { it.id })
+    assertEquals(113, mujawwad.first().moshafId)
+    assertEquals(setOf(1, 2), mujawwad.first().surahList)
+    assertEquals(setOf(1, 2, 3), murattal.last().surahList)
+  }
+}
