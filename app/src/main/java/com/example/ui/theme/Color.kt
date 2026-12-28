@@ -23,7 +23,7 @@ val TextSecondaryMint = Color(0xFFE3F1EA)
 // Warm Ramadan Gold Accents (borders, headings & geometric highlights)
 val RamadanGold = Color(0xFFECC562)
 val RamadanGoldDeep = Color(0xFFC5913F)
-val RamadanGoldBorder = Color(0x66ECC562)    // ~40% warm gold border for cards
+val RamadanGoldBorder = Color(0x80ECC562)    // ~50% warm gold border for cards
 val RamadanGoldSoft = Color(0x2EECC562)      // ~18% subtle gold wash/ornament
 
 // Shared Brushes

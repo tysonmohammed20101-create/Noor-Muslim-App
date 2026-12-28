@@ -34,13 +34,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -878,7 +881,9 @@ private fun HomeSectionsGrid(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tiles.chunked(3).forEach { rowItems ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     rowItems.forEach { tile ->
@@ -888,6 +893,7 @@ private fun HomeSectionsGrid(
                             brush = sectionTileBrush,
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .pressScale(interaction)
                                 .clickable(
                                     interactionSource = interaction,
@@ -899,7 +905,8 @@ private fun HomeSectionsGrid(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 104.dp)
+                                    .fillMaxHeight()
+                                    .heightIn(min = 150.dp)
                                     .padding(horizontal = 6.dp, vertical = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
@@ -907,10 +914,10 @@ private fun HomeSectionsGrid(
                                 EmeraldCircleIcon(
                                     imageVector = tile.icon,
                                     contentDescription = stringResource(tile.labelRes),
-                                    circleSize = 44.dp,
-                                    iconSize = 24.dp
+                                    circleSize = 60.dp,
+                                    iconSize = 32.dp
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = stringResource(tile.labelRes),
                                     style = MaterialTheme.typography.labelLarge.copy(
