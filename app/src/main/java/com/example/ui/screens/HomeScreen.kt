@@ -1,11 +1,13 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -102,6 +104,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,11 +126,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.location.LocationHelper
+import com.example.data.location.LocationSettingsStatus
 import com.example.domain.model.AdhanMode
 import com.example.domain.model.CityOption
 import com.example.domain.model.PrayerMoment
 import com.example.domain.model.PrayerType
 import com.example.domain.prayer.PrayerTimeEngine
+import kotlinx.coroutines.launch
 import com.example.ui.components.EmeraldCircleIcon
 import com.example.ui.components.EmeraldGradientButton
 import com.example.ui.components.EmeraldGradientCard
@@ -179,12 +187,20 @@ fun HomeScreen(
     onOpenSection: (HomeSectionType) -> Unit,
     onLoadMonthly: (Int, Int) -> Unit,
     onDismissBanner: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAutoRefreshGps: () -> Unit = onRequestGps,
+    shouldRunAutoLocationCheck: () -> Boolean = { true }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     var showLocationSheet by remember { mutableStateOf(false) }
     var showMonthlySheet by remember { mutableStateOf(false) }
+
+    val latestState by rememberUpdatedState(state)
+    val latestOnRequestGps by rememberUpdatedState(onRequestGps)
+    val latestOnAutoRefreshGps by rememberUpdatedState(onAutoRefreshGps)
+    val latestShouldRunAutoCheck by rememberUpdatedState(shouldRunAutoLocationCheck)
 
     val checkNotificationPermission: () -> Boolean = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -197,8 +213,19 @@ fun HomeScreen(
         }
     }
 
+    val checkLocationPermission: () -> Boolean = {
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+    }
+
     var hasNotificationPermission by remember { mutableStateOf(checkNotificationPermission()) }
-    var askedNotificationOnce by remember { mutableStateOf(false) }
+    var askedNotificationOnce by rememberSaveable { mutableStateOf(false) }
+    var askedLocationOnce by rememberSaveable { mutableStateOf(false) }
+    var pendingResolutionIsAuto by rememberSaveable { mutableStateOf(false) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -206,19 +233,7 @@ fun HomeScreen(
         hasNotificationPermission = granted
     }
 
-    // Re-check notification permission when returning from system settings
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                hasNotificationPermission = checkNotificationPermission()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Request POST_NOTIFICATIONS once on Android 13+ when not yet granted
-    LaunchedEffect(Unit) {
+    val requestNotificationIfNeeded: () -> Unit = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !hasNotificationPermission &&
             !askedNotificationOnce
@@ -226,6 +241,68 @@ fun HomeScreen(
             askedNotificationOnce = true
             notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    val gpsResolutionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (pendingResolutionIsAuto) latestOnAutoRefreshGps() else latestOnRequestGps()
+        } else if (latestState.location == null) {
+            showLocationSheet = true
+        }
+        requestNotificationIfNeeded()
+    }
+
+    val checkGpsSettingsAndFetch: (Boolean) -> Unit = { isAuto ->
+        scope.launch {
+            when (val status = LocationHelper.checkLocationSettings(context)) {
+                is LocationSettingsStatus.Satisfied -> {
+                    if (isAuto) latestOnAutoRefreshGps() else latestOnRequestGps()
+                    requestNotificationIfNeeded()
+                }
+                is LocationSettingsStatus.ResolutionRequired -> {
+                    if (isAuto && latestState.location != null) {
+                        // Keep working seamlessly with the last saved offline location
+                        requestNotificationIfNeeded()
+                    } else {
+                        pendingResolutionIsAuto = isAuto
+                        runCatching {
+                            gpsResolutionLauncher.launch(
+                                IntentSenderRequest.Builder(status.exception.resolution).build()
+                            )
+                        }.onFailure {
+                            if (isAuto) latestOnAutoRefreshGps() else latestOnRequestGps()
+                            requestNotificationIfNeeded()
+                        }
+                    }
+                }
+                is LocationSettingsStatus.Unavailable -> {
+                    if (!isAuto && latestState.location == null) {
+                        showLocationSheet = true
+                    }
+                    requestNotificationIfNeeded()
+                }
+            }
+        }
+    }
+
+    // Re-check notification permission and travel location updates when returning to the app
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = checkNotificationPermission()
+                if (latestState.isLocationLoaded &&
+                    latestState.location != null &&
+                    checkLocationPermission() &&
+                    latestShouldRunAutoCheck()
+                ) {
+                    checkGpsSettingsAndFetch(true)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val openNotificationSettings: () -> Unit = {
@@ -249,21 +326,16 @@ fun HomeScreen(
         val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
-            onRequestGps()
+            checkGpsSettingsAndFetch(false)
         } else {
             showLocationSheet = true
+            requestNotificationIfNeeded()
         }
     }
 
     val requestLocationFlow: () -> Unit = {
-        val hasFine = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasFine || hasCoarse) {
-            onRequestGps()
+        if (checkLocationPermission()) {
+            checkGpsSettingsAndFetch(false)
         } else {
             locationPermissionLauncher.launch(
                 arrayOf(
@@ -271,6 +343,33 @@ fun HomeScreen(
                     Manifest.permission.ACCESS_COARSE_LOCATION
                 )
             )
+        }
+    }
+
+    // On first open: ask for location permission automatically (chaining notification permission afterwards).
+    // On subsequent opens with permission already granted: check GPS settings and auto-update if traveled.
+    LaunchedEffect(state.isLocationLoaded) {
+        if (!state.isLocationLoaded) return@LaunchedEffect
+        val hasLocPerm = checkLocationPermission()
+        when {
+            !hasLocPerm && state.location == null && !askedLocationOnce -> {
+                askedLocationOnce = true
+                locationPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                )
+            }
+            hasLocPerm && state.location == null -> {
+                checkGpsSettingsAndFetch(false)
+            }
+            hasLocPerm && shouldRunAutoLocationCheck() -> {
+                checkGpsSettingsAndFetch(true)
+            }
+            else -> {
+                requestNotificationIfNeeded()
+            }
         }
     }
 
@@ -564,7 +663,8 @@ private fun HeroPrayerCard(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = state.location?.cityName ?: stringResource(R.string.location_not_set),
+                                text = state.location?.let { LocationHelper.formatDisplayLabel(it) }
+                                    ?: stringResource(R.string.location_not_set),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimaryWhite,
                                 maxLines = 2,

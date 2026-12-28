@@ -122,4 +122,43 @@ class ExampleRobolectricTest {
     assertEquals("العودة للرئيسية", context.getString(R.string.adhkar_back_home))
     assertEquals("إعادة", context.getString(R.string.adhkar_restart))
   }
+
+  @Test
+  fun `minshawi muezzin is registered with bundled audio and correct label`() {
+    val minshawi = com.example.domain.model.MuezzinVoice.fromId("minshawi")
+    assertEquals(com.example.domain.model.MuezzinVoice.MINSHAWI, minshawi)
+    assertEquals("الشيخ محمد صديق المنشاوي", minshawi.displayName)
+    assertEquals(R.raw.adhan_minshawi, minshawi.rawResId)
+    assertTrue(com.example.domain.model.MuezzinVoice.standardVoices.contains(minshawi))
+    assertTrue(com.example.domain.model.MuezzinVoice.fajrVoices.contains(minshawi))
+  }
+
+  @Test
+  fun `location helper formats city governorate country and detects travel`() {
+    val cityGov = com.example.data.location.LocationHelper.buildCityAndGovernorate("طنطا", "محافظة الغربية")
+    assertEquals("طنطا، محافظة الغربية", cityGov)
+
+    val sameCityGov = com.example.data.location.LocationHelper.buildCityAndGovernorate("القاهرة", "القاهرة")
+    assertEquals("القاهرة", sameCityGov)
+
+    val cairo = com.example.domain.model.SavedLocation(
+      cityName = cityGov,
+      countryName = "مصر",
+      countryCode = "EG",
+      latitude = 30.7865,
+      longitude = 31.0004,
+      timeZoneId = "Africa/Cairo",
+      isFromGps = true
+    )
+    assertEquals("طنطا، محافظة الغربية، مصر", com.example.data.location.LocationHelper.formatDisplayLabel(cairo))
+
+    val nearby = cairo.copy(latitude = 30.7900, longitude = 31.0050)
+    assertEquals(false, com.example.data.location.LocationHelper.hasSignificantTravel(cairo, nearby))
+
+    val traveled = cairo.copy(latitude = 30.0444, longitude = 31.2357)
+    assertEquals(true, com.example.data.location.LocationHelper.hasSignificantTravel(cairo, traveled))
+
+    val tzChanged = cairo.copy(timeZoneId = "Asia/Riyadh")
+    assertEquals(true, com.example.data.location.LocationHelper.hasSignificantTravel(cairo, tzChanged))
+  }
 }

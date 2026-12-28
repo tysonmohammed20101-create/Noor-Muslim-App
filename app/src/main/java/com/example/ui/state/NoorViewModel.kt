@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 
 data class MainUiState(
     val location: SavedLocation? = null,
+    val isLocationLoaded: Boolean = false,
     val isLocationOnboarded: Boolean = false,
     val calcConfig: CalculationConfig = CalculationConfig(),
     val adhanSettings: AdhanSettings = AdhanSettings(),
@@ -114,6 +115,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
 
         MainUiState(
             location = loc,
+            isLocationLoaded = true,
             isLocationOnboarded = onboarded,
             calcConfig = calc,
             adhanSettings = adhan,
@@ -147,19 +149,41 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun requestGpsLocation(context: Context) {
+    private var lastAutoLocationCheckMillis: Long = 0L
+
+    fun shouldRunAutoLocationCheck(minIntervalMs: Long = 60_000L): Boolean {
+        val now = System.currentTimeMillis()
+        return lastAutoLocationCheckMillis == 0L || (now - lastAutoLocationCheckMillis) >= minIntervalMs
+    }
+
+    fun requestGpsLocation(context: Context, isAutoCheck: Boolean = false) {
+        if (_isFetchingLocation.value) return
+        lastAutoLocationCheckMillis = System.currentTimeMillis()
         viewModelScope.launch {
-            _isFetchingLocation.value = true
-            _locationError.value = null
-            LocationHelper.fetchCurrentLocation(context)
+            val previous = settings.snapshotLocation()
+            if (!isAutoCheck || previous == null) {
+                _isFetchingLocation.value = true
+                _locationError.value = null
+            }
+            LocationHelper.fetchCurrentLocation(context, previousLocation = previous)
                 .onSuccess { loc ->
-                    settings.saveLocation(loc)
-                    rescheduleAndRefreshWidget()
-                    _statusBanner.value = app.getString(R.string.location_updated, loc.cityName)
+                    val shouldSave = !isAutoCheck ||
+                        previous == null ||
+                        !previous.isFromGps ||
+                        LocationHelper.hasSignificantTravel(previous, loc)
+                    if (shouldSave) {
+                        settings.saveLocation(loc)
+                        rescheduleAndRefreshWidget()
+                        _locationError.value = null
+                        val label = LocationHelper.formatDisplayLabel(loc).ifBlank { loc.cityName }
+                        _statusBanner.value = app.getString(R.string.location_updated, label)
+                    }
                 }
                 .onFailure { err ->
-                    _locationError.value = err.localizedMessage
-                        ?: app.getString(R.string.error_location_generic)
+                    if (!isAutoCheck || previous == null) {
+                        _locationError.value = err.localizedMessage
+                            ?: app.getString(R.string.error_location_generic)
+                    }
                 }
             _isFetchingLocation.value = false
         }

@@ -65,6 +65,11 @@ enum class MuezzinVoice(
         displayName = "الشيخ عبد الباسط عبد الصمد",
         rawResId = R.raw.adhan_abdul_basit
     ),
+    MINSHAWI(
+        id = "minshawi",
+        displayName = "الشيخ محمد صديق المنشاوي",
+        rawResId = R.raw.adhan_minshawi
+    ),
     MAKKAH_HARAM(
         id = "makkah_haram",
         displayName = "أذان الحرم المكي",

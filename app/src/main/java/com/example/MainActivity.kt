@@ -684,7 +684,9 @@ private fun NoorAppShell(
                                     HomeScreen(
                                         state = mainState,
                                         monthlyTimetable = monthlyTimetable,
-                                        onRequestGps = { noorViewModel.requestGpsLocation(noorViewModel.getApplication()) },
+                                        onRequestGps = { noorViewModel.requestGpsLocation(noorViewModel.getApplication(), isAutoCheck = false) },
+                                        onAutoRefreshGps = { noorViewModel.requestGpsLocation(noorViewModel.getApplication(), isAutoCheck = true) },
+                                        shouldRunAutoLocationCheck = { noorViewModel.shouldRunAutoLocationCheck() },
                                         onSelectCity = noorViewModel::selectManualCity,
                                         onCycleAdhanMode = { type ->
                                             val current = mainState.adhanSettings.modes[type] ?: AdhanMode.FULL_ADHAN
